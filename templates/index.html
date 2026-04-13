@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>🛒 AI Shopping Assistant — India</title>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: #f5f5f5;
+      display: flex;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* ── Sidebar ── */
+    #sidebar {
+      width: 280px;
+      background: #1a1a2e;
+      color: #eee;
+      padding: 20px;
+      overflow-y: auto;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    #sidebar h2 {
+      color: #FF6B00;
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 4px;
+    }
+    .agent-card {
+      background: #16213e;
+      border-left: 3px solid #FF6B00;
+      padding: 10px 12px;
+      border-radius: 6px;
+      font-size: 12px;
+      animation: fadeIn 0.3s ease;
+    }
+    .agent-name  { color: #FF9F43; font-weight: bold; }
+    .agent-action { color: #aaa; margin-top: 4px; line-height: 1.4; }
+    .memory-card {
+      background: #0f3460;
+      border-left: 3px solid #4CAF50;
+      padding: 10px 12px;
+      border-radius: 6px;
+      font-size: 12px;
+      animation: fadeIn 0.3s ease;
+    }
+    .memory-card .agent-name { color: #81C784; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateX(-8px); }
+      to   { opacity: 1; transform: translateX(0); }
+    }
+    #user-info {
+      background: #16213e;
+      border-radius: 8px;
+      padding: 12px;
+      font-size: 11px;
+      color: #aaa;
+      word-break: break-all;
+      margin-top: auto;
+    }
+    #user-info span { color: #FF9F43; font-weight: bold; }
+
+    /* ── Main chat ── */
+    #main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    #header {
+      background: linear-gradient(135deg, #FF6B00, #FF9F43);
+      color: white;
+      padding: 16px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+    #header h1 { font-size: 20px; }
+    #header p  { font-size: 12px; opacity: 0.85; margin-top: 2px; }
+    .header-buttons { display: flex; gap: 8px; }
+    #end-session-btn {
+      background: rgba(76, 175, 80, 0.2);
+      color: white;
+      border: 1px solid rgba(76, 175, 80, 0.6);
+      padding: 8px 14px;
+      border-radius: 16px;
+      cursor: pointer;
+      font-size: 12px;
+      transition: background 0.2s;
+      white-space: nowrap;
+    }
+    #end-session-btn:hover    { background: rgba(76, 175, 80, 0.4); }
+    #end-session-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    #new-session-btn {
+      background: rgba(255,255,255,0.2);
+      color: white;
+      border: 1px solid rgba(255,255,255,0.4);
+      padding: 8px 14px;
+      border-radius: 16px;
+      cursor: pointer;
+      font-size: 12px;
+      transition: background 0.2s;
+      white-space: nowrap;
+    }
+    #new-session-btn:hover { background: rgba(255,255,255,0.35); }
+
+    #messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .msg {
+      max-width: 80%;
+      padding: 12px 16px;
+      border-radius: 12px;
+      line-height: 1.6;
+      font-size: 14px;
+    }
+    .user-msg {
+      background: #FF6B00;
+      color: white;
+      align-self: flex-end;
+      border-bottom-right-radius: 4px;
+    }
+    .bot-msg {
+      background: white;
+      color: #333;
+      align-self: flex-start;
+      border-bottom-left-radius: 4px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+      max-width: 85%;
+    }
+    .bot-msg table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 10px 0;
+      font-size: 13px;
+    }
+    .bot-msg th {
+      background: #FF6B00;
+      color: white;
+      padding: 8px 10px;
+      text-align: left;
+    }
+    .bot-msg td {
+      padding: 7px 10px;
+      border-bottom: 1px solid #eee;
+    }
+    .bot-msg tr:hover td { background: #fff8f3; }
+    .bot-msg p  { margin: 6px 0; }
+    .bot-msg ul,
+    .bot-msg ol { padding-left: 20px; margin: 6px 0; }
+    .bot-msg code {
+      background: #f5f5f5;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 12px;
+    }
+    .typing {
+      color: #aaa;
+      font-style: italic;
+      font-size: 13px;
+    }
+    .session-end-msg {
+      background: #e8f5e9;
+      border-left: 3px solid #4CAF50;
+      color: #2e7d32;
+      align-self: center;
+      font-size: 13px;
+      text-align: center;
+      max-width: 60%;
+    }
+
+    /* ── Suggestions ── */
+    .suggestions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 8px 20px 12px;
+      flex-shrink: 0;
+    }
+    .suggestion-chip {
+      background: #fff3eb;
+      color: #FF6B00;
+      border: 1px solid #FFD8B8;
+      padding: 6px 14px;
+      border-radius: 16px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.2s;
+      white-space: nowrap;
+    }
+    .suggestion-chip:hover { background: #FF6B00; color: white; }
+
+    /* ── Input area ── */
+    #input-area {
+      padding: 14px 20px;
+      background: white;
+      border-top: 1px solid #eee;
+      display: flex;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    #user-input {
+      flex: 1;
+      padding: 12px 16px;
+      border: 2px solid #ddd;
+      border-radius: 24px;
+      font-size: 14px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    #user-input:focus { border-color: #FF6B00; }
+    #send-btn {
+      background: #FF6B00;
+      color: white;
+      border: none;
+      padding: 12px 24px;
+      border-radius: 24px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 600;
+      transition: background 0.2s;
+      white-space: nowrap;
+    }
+    #send-btn:hover    { background: #e55b00; }
+    #send-btn:disabled { background: #ccc; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+
+<!-- ── Sidebar ── -->
+<div id="sidebar">
+  <div>
+    <h2>🤖 Agent Activity</h2>
+  </div>
+  <div id="agent-log">
+    <div class="agent-card">
+      <div class="agent-name">ShoppingOrchestrator</div>
+      <div class="agent-action">Ready to help you shop smarter 🛒</div>
+    </div>
+  </div>
+  <div id="user-info">
+    🪪 Your ID: <span id="display-user-id">loading...</span>
+  </div>
+</div>
+
+<!-- ── Main Chat ── -->
+<div id="main">
+  <div id="header">
+    <div>
+      <h1>🛍️ Priya — Your Shopping Assistant</h1>
+      <p>Personalized picks · Best prices in ₹ · COD friendly · Powered by Vertex AI</p>
+    </div>
+    <div class="header-buttons">
+      <button id="end-session-btn" onclick="endSession()">
+        💾 Save & End
+      </button>
+      <button id="new-session-btn" onclick="startNewSession()">
+        🔄 New Session
+      </button>
+    </div>
+  </div>
+
+  <div id="messages">
+    <div class="msg bot-msg">
+      Namaste! 🙏 I'm <strong>Priya</strong>, your personal shopping assistant.<br/><br/>
+      I remember your preferences and get smarter with every conversation.
+      Tell me what you're looking for — budget earphones, festival outfits,
+      skincare deals, or track an order!
+    </div>
+  </div>
+
+  <div class="suggestions">
+    <div class="suggestion-chip"
+         onclick="sendSuggestion('Earphones under ₹1500')">
+      🎧 Earphones under ₹1500
+    </div>
+    <div class="suggestion-chip"
+         onclick="sendSuggestion('Best skincare deals today')">
+      💄 Best skincare deals
+    </div>
+    <div class="suggestion-chip"
+         onclick="sendSuggestion('Ethnic wear for Diwali')">
+      👗 Ethnic wear for Diwali
+    </div>
+    <div class="suggestion-chip"
+         onclick="sendSuggestion('Track my order ORD-2025-001')">
+      📦 Track my order
+    </div>
+    <div class="suggestion-chip"
+         onclick="sendSuggestion('Show me top offers above 40% discount')">
+      🏷️ Top offers today
+    </div>
+    <div class="suggestion-chip"
+         onclick="sendSuggestion('boAt products under ₹2000')">
+      🎵 boAt under ₹2000
+    </div>
+  </div>
+
+  <div id="input-area">
+    <input
+      type="text"
+      id="user-input"
+      placeholder="Ask me anything — 'earphones under ₹1500', 'best deal today'..."
+      onkeypress="if(event.key==='Enter') sendMessage()"
+    />
+    <button id="send-btn" onclick="sendMessage()">Send ➤</button>
+  </div>
+</div>
+
+<script>
+  // ── Stable user ID persisted across page reloads ──
+  let USER_ID = localStorage.getItem('shopping_user_id');
+  if (!USER_ID) {
+    USER_ID = "user_" + Math.random().toString(36).substring(2, 8);
+    localStorage.setItem('shopping_user_id', USER_ID);
+  }
+  document.getElementById('display-user-id').textContent = USER_ID;
+  console.log("Session User ID:", USER_ID);
+
+  // ── Save session when browser tab closes ──
+  window.addEventListener('beforeunload', function () {
+    const blob = new Blob(
+      [JSON.stringify({ user_id: USER_ID })],
+      { type: 'application/json' }
+    );
+    navigator.sendBeacon('/end_session', blob);
+    console.log("📼 Beacon sent for", USER_ID);
+  });
+
+  // ── Send a suggestion chip ──
+  function sendSuggestion(text) {
+    document.getElementById('user-input').value = text;
+    sendMessage();
+  }
+
+  // ── Send message ──
+  async function sendMessage() {
+    const input = document.getElementById('user-input');
+    const message = input.value.trim();
+    if (!message) return;
+
+    appendMessage(message, 'user');
+    input.value = '';
+    setLoading(true);
+
+    const typingEl = appendMessage(
+      'Priya is finding the best options for you...', 'bot', true
+    );
+
+    try {
+      const res = await fetch('/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message, user_id: USER_ID })
+      });
+
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+      const data = await res.json();
+      typingEl.remove();
+      appendMessage(data.reply, 'bot');
+      updateAgentLog(data.narrative || []);
+
+      // If backend detected session end intent, show confirmation banner
+      if (data.session_ended) {
+        showSessionEndedBanner();
+      }
+
+    } catch (e) {
+      typingEl.remove();
+      appendMessage(
+        `⚠️ Something went wrong: ${e.message}. Please try again.`, 'bot'
+      );
+    }
+
+    setLoading(false);
+    input.focus();
+  }
+
+  // ── Explicitly end session and save to Memory Bank ──
+  async function endSession() {
+    const btn = document.getElementById('end-session-btn');
+    btn.disabled = true;
+    btn.textContent = '💾 Saving...';
+
+    try {
+      await fetch('/end_session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user_id: USER_ID })
+      });
+      showSessionEndedBanner();
+      updateAgentLog([{
+        agent: "MemoryBank",
+        action: "✅ Conversation saved to long-term memory",
+        type: "memory_load"
+      }]);
+    } catch (e) {
+      appendMessage('⚠️ Could not save session. Please try again.', 'bot');
+    }
+
+    btn.disabled = false;
+    btn.textContent = '💾 Save & End';
+  }
+
+  // ── Start a new session — saves current first ──
+  async function startNewSession() {
+    try {
+      await fetch('/new_session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user_id: USER_ID })
+      });
+      appendMessage(
+        '🔄 New session started! Your preferences have been saved for next time.',
+        'bot'
+      );
+      updateAgentLog([{
+        agent: "MemoryBank",
+        action: "✅ Preferences saved — starting fresh session",
+        type: "memory_load"
+      }]);
+    } catch (e) {
+      appendMessage('⚠️ Could not start new session.', 'bot');
+    }
+  }
+
+  // ── Show session ended confirmation banner ──
+  function showSessionEndedBanner() {
+    const msgs = document.getElementById('messages');
+    const div = document.createElement('div');
+    div.className = 'msg session-end-msg';
+    div.innerHTML = `
+      💾 <strong>Session saved!</strong><br/>
+      Your preferences are stored in long-term memory.<br/>
+      Come back anytime — Priya will remember you! 👋
+    `;
+    msgs.appendChild(div);
+    msgs.scrollTop = msgs.scrollHeight;
+  }
+
+  // ── Append a message bubble ──
+  function appendMessage(text, type, isTyping = false) {
+    const msgs = document.getElementById('messages');
+    const div = document.createElement('div');
+    div.className = `msg ${type}-msg${isTyping ? ' typing' : ''}`;
+    if (type === 'bot' && !isTyping) {
+      div.innerHTML = marked.parse(text);
+    } else {
+      div.textContent = text;
+    }
+    msgs.appendChild(div);
+    msgs.scrollTop = msgs.scrollHeight;
+    return div;
+  }
+
+  // ── Update agent activity sidebar ──
+  function updateAgentLog(narrative) {
+    const log = document.getElementById('agent-log');
+    log.innerHTML = '';
+    narrative.forEach(entry => {
+      const card = document.createElement('div');
+      card.className =
+        entry.type === 'memory_load' ? 'memory-card' : 'agent-card';
+      card.innerHTML = `
+        <div class="agent-name">${entry.agent}</div>
+        <div class="agent-action">${entry.action}</div>
+      `;
+      log.appendChild(card);
+    });
+  }
+
+  // ── Toggle send button loading state ──
+  function setLoading(loading) {
+    const btn = document.getElementById('send-btn');
+    btn.disabled = loading;
+    btn.textContent = loading ? '...' : 'Send ➤';
+  }
+</script>
+</body>
+</html>

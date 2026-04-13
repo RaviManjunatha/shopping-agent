@@ -1,0 +1,139 @@
+sources:
+    shopping_db:
+        kind: "alloydb-postgres"
+        project: "genaidemos-414006"
+        region: "us-central1"
+        cluster: "shopping-cluster"
+        instance: "shopping-instance-primary"
+        database: "postgres"
+        user: "postgres"
+        password: "shopping123"
+
+tools:
+  search_products_by_context:
+    kind: postgres-sql
+    source: shopping_db
+    description: Search Indian ecommerce products using natural language.
+    parameters:
+      - name: search_text
+        type: string
+        description: Natural language product description or user query.
+    statement: |
+      SELECT name, brand, category, subcategory,
+        CONCAT('₹', price_inr::TEXT) AS display_price,
+        CONCAT(discount_percent::TEXT, '% off') AS offer,
+        rating, review_count, delivery_days,
+        CASE WHEN is_cod_available THEN 'Yes' ELSE 'No' END AS cod_available,
+        CASE WHEN is_prime_equivalent THEN 'Fast Delivery' ELSE 'Standard' END AS delivery_type
+      FROM products
+      WHERE stock_available = true
+      ORDER BY embedding <=> ai.embedding('text-embedding-005', $1)::vector
+      LIMIT 8;
+
+  filter_products_by_budget:
+    kind: postgres-sql
+    source: shopping_db
+    description: Filter products within a price range in Indian Rupees.
+    parameters:
+      - name: category
+        type: string
+        description: Product category or 'all'.
+      - name: min_price
+        type: integer
+        description: Minimum price in INR.
+      - name: max_price
+        type: integer
+        description: Maximum price in INR.
+    statement: |
+      SELECT name, brand, category,
+        CONCAT('₹', price_inr::TEXT) AS price,
+        CONCAT('₹', mrp_inr::TEXT) AS mrp,
+        CONCAT(discount_percent::TEXT, '% off') AS discount,
+        rating, review_count,
+        CASE WHEN is_cod_available THEN 'COD Available' ELSE 'Prepaid Only' END AS payment,
+        delivery_days || ' days delivery' AS delivery
+      FROM products
+      WHERE stock_available = true
+        AND price_inr BETWEEN $2 AND $3
+        AND ($1 = 'all' OR category ILIKE '%' || $1 || '%')
+      ORDER BY rating DESC, review_count DESC
+      LIMIT 10;
+
+  get_deals_and_offers:
+    kind: postgres-sql
+    source: shopping_db
+    description: Find current deals and discounts.
+    parameters:
+      - name: category
+        type: string
+        description: Category or 'all'.
+      - name: min_discount
+        type: integer
+        description: Minimum discount percentage.
+    statement: |
+      SELECT name, brand, category,
+        CONCAT('₹', price_inr::TEXT) AS sale_price,
+        CONCAT('₹', mrp_inr::TEXT) AS original_price,
+        CONCAT(discount_percent::TEXT, '% OFF') AS savings,
+        rating,
+        CASE WHEN is_cod_available THEN 'COD' ELSE 'Prepaid' END AS payment_options
+      FROM products
+      WHERE stock_available = true
+        AND discount_percent >= $2
+        AND ($1 = 'all' OR category ILIKE '%' || $1 || '%')
+      ORDER BY discount_percent DESC, rating DESC
+      LIMIT 10;
+
+  track_my_order:
+    kind: postgres-sql
+    source: shopping_db
+    description: Track an order by order ID or user ID.
+    parameters:
+      - name: order_id
+        type: string
+        description: The order ID or user ID.
+    statement: |
+      SELECT o.order_id, p.name AS product, p.brand,
+        o.status AS order_status,
+        o.estimated_delivery::DATE AS expected_delivery,
+        o.delivery_pincode, o.payment_method,
+        CONCAT('₹', o.total_amount_inr::TEXT) AS amount_paid,
+        o.order_date::DATE AS ordered_on
+      FROM orders o
+      JOIN products p ON o.product_id = p.id
+      WHERE o.order_id = $1 OR o.user_id = $1
+      ORDER BY o.order_date DESC;
+
+  get_product_details:
+    kind: postgres-sql
+    source: shopping_db
+    description: Get full product details by name.
+    parameters:
+      - name: product_name
+        type: string
+        description: Full or partial product name.
+    statement: |
+      SELECT name, brand, category, subcategory,
+        CONCAT('₹', price_inr::TEXT) AS price_incl_gst,
+        CONCAT('₹', mrp_inr::TEXT) AS mrp,
+        CONCAT(discount_percent::TEXT, '% off MRP') AS discount,
+        CONCAT(gst_percent::TEXT, '%') AS gst_rate,
+        rating,
+        CONCAT(review_count::TEXT, ' reviews') AS reviews,
+        COALESCE(array_to_string(sizes_available, ', '), 'One Size') AS sizes,
+        COALESCE(array_to_string(colors_available, ', '), 'N/A') AS colors,
+        delivery_days || ' day(s) delivery' AS delivery,
+        CASE WHEN is_cod_available THEN 'COD Available' ELSE 'Prepaid Only' END AS cod,
+        description
+      FROM products
+      WHERE name ILIKE '%' || $1 || '%' AND stock_available = true
+      ORDER BY rating DESC
+      LIMIT 5;
+
+toolsets:
+  shopping_toolset:
+    - search_products_by_context
+    - filter_products_by_budget
+    - get_deals_and_offers
+    - track_my_order
+    - get_product_details
